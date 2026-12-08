@@ -12,6 +12,10 @@ constexpr int16_t SERIAL_MOTOR_SPEED = 160;
 
 WebServer controlServer(80);
 bool webControlReady = false;
+uint8_t expressionCount = 0;
+uint8_t selectedExpression = 0;
+bool automaticExpressionMode = true;
+bool expressionRequestPending = false;
 
 const char CONTROL_PAGE[] PROGMEM = R"HTML(<!doctype html>
 <html lang="vi">
@@ -109,6 +113,9 @@ const char CONTROL_PAGE[] PROGMEM = R"HTML(<!doctype html>
     #speed-value { color: var(--green-dark); font-variant-numeric: tabular-nums; font-weight: 800; }
     input[type="range"] { width: 100%; margin: 8px 0 0; accent-color: var(--green); }
     .scale { display: flex; justify-content: space-between; margin-top: 7px; color: var(--muted); font-size: 11px; }
+    .expression-field { margin: 22px 2px 0; }
+    .expression-field label { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 700; }
+    #expression { width: 100%; min-height: 46px; padding: 0 12px; color: var(--ink); background: var(--white); border: 1px solid var(--line); border-radius: 10px; font: inherit; }
     footer { display: flex; justify-content: space-between; margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
     @media (max-width: 360px) {
       main { width: min(100% - 20px, 480px); }
@@ -141,6 +148,28 @@ const char CONTROL_PAGE[] PROGMEM = R"HTML(<!doctype html>
     <div class="speed-row"><label for="speed">Tốc độ</label><span id="speed-value">160</span></div>
     <input id="speed" type="range" min="40" max="255" value="160" aria-label="Tốc độ motor">
     <div class="scale"><span>Chậm</span><span>Nhanh</span></div>
+    <div class="expression-field">
+      <label for="expression">Biểu cảm</label>
+      <select id="expression">
+        <option value="auto">Tự động luân phiên</option>
+        <option value="0">Bực mình</option>
+        <option value="1">Hôn</option>
+        <option value="2">Thư giãn</option>
+        <option value="3">Mắt tim, lè lưỡi</option>
+        <option value="4">Cười lớn</option>
+        <option value="5">Buồn</option>
+        <option value="6">Mắt trái tim</option>
+        <option value="7">Băng bó</option>
+        <option value="8">Chảy dãi</option>
+        <option value="9">Vẫy tay</option>
+        <option value="10">Cười toe</option>
+        <option value="11">Ngầu</option>
+        <option value="12">Mỉm cười</option>
+        <option value="13">Ngạc nhiên</option>
+        <option value="14">Cười ra nước mắt</option>
+        <option value="15">Cau có</option>
+      </select>
+    </div>
     <footer><span>MINI BOT</span><span>ESP32 · MX1508</span></footer>
   </main>
   <script>
@@ -150,6 +179,7 @@ const char CONTROL_PAGE[] PROGMEM = R"HTML(<!doctype html>
     const directionLabel = document.querySelector("#direction");
     const statusLabel = document.querySelector("#status");
     const lamp = document.querySelector("#lamp");
+    const expressionSelect = document.querySelector("#expression");
     let activeButton = null;
     let heartbeat = null;
     let requestQueue = Promise.resolve();
@@ -214,6 +244,21 @@ const char CONTROL_PAGE[] PROGMEM = R"HTML(<!doctype html>
       speedValue.textContent = speedSlider.value;
       if (activeButton) updateDrive(activeButton);
     });
+    expressionSelect.addEventListener("change", () => {
+      const path = expressionSelect.value === "auto"
+        ? "/api/expression/auto"
+        : `/api/expression?index=${expressionSelect.value}`;
+      request(path);
+    });
+    fetch("/api/state", { cache: "no-store" })
+      .then(response => response.json())
+      .then(state => {
+        expressionSelect.value = state.automatic ? "auto" : String(state.expression);
+      })
+      .catch(() => {
+        lamp.classList.remove("live");
+        statusLabel.textContent = "Mất kết nối";
+      });
     window.addEventListener("blur", stopDrive);
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) stopDrive();
@@ -225,6 +270,34 @@ const char CONTROL_PAGE[] PROGMEM = R"HTML(<!doctype html>
 void beginWebControl() {
   controlServer.on("/", HTTP_GET, []() {
     controlServer.send_P(200, "text/html; charset=utf-8", CONTROL_PAGE);
+  });
+  controlServer.on("/api/state", HTTP_GET, []() {
+    char state[64];
+    snprintf(state, sizeof(state), "{\"automatic\":%s,\"expression\":%u}",
+             automaticExpressionMode ? "true" : "false",
+             static_cast<unsigned int>(selectedExpression));
+    controlServer.send(200, "application/json", state);
+  });
+  controlServer.on("/api/expression", HTTP_GET, []() {
+    if (!controlServer.hasArg("index")) {
+      controlServer.send(400, "text/plain", "Missing expression index");
+      return;
+    }
+    const long requestedExpression = controlServer.arg("index").toInt();
+    if (requestedExpression < 0 || requestedExpression >= expressionCount) {
+      controlServer.send(400, "text/plain", "Expression index out of range");
+      return;
+    }
+
+    selectedExpression = static_cast<uint8_t>(requestedExpression);
+    automaticExpressionMode = false;
+    expressionRequestPending = true;
+    controlServer.send(204, "text/plain", "");
+  });
+  controlServer.on("/api/expression/auto", HTTP_GET, []() {
+    automaticExpressionMode = true;
+    expressionRequestPending = true;
+    controlServer.send(204, "text/plain", "");
   });
   controlServer.on("/api/drive", HTTP_GET, []() {
     if (!RobotMovement::isReady()) {
@@ -308,7 +381,8 @@ void handleSerial() {
 
 namespace RobotControl {
 
-void begin() {
+void begin(uint8_t availableExpressions) {
+  expressionCount = availableExpressions;
   if (WiFi.status() == WL_CONNECTED) {
     beginWebControl();
   } else {
@@ -320,6 +394,15 @@ void begin() {
 void handle() {
   if (webControlReady) controlServer.handleClient();
   handleSerial();
+}
+
+bool takeExpressionRequest(uint8_t& expressionIndex, bool& automaticMode) {
+  if (!expressionRequestPending) return false;
+
+  expressionIndex = selectedExpression;
+  automaticMode = automaticExpressionMode;
+  expressionRequestPending = false;
+  return true;
 }
 
 }  // namespace RobotControl

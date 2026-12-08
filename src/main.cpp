@@ -31,6 +31,7 @@ Adafruit_SH1106G display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
 
 uint32_t lastExpressionChangeMs = 0;
 uint8_t expressionIndex = 0;
+bool automaticExpressionCycling = true;
 
 void setup() {
   Serial.begin(115200);
@@ -69,7 +70,8 @@ void setup() {
   Serial.println(F("Chua co include/credentials.h; OTA chua duoc bat."));
 #endif
 
-  RobotControl::begin();
+  RobotControl::begin(
+      static_cast<uint8_t>(RobotExpressions::Expression::COUNT));
   lastExpressionChangeMs = millis();
   RobotExpressions::draw(display, RobotExpressions::Expression::ANGRY_CENSOR,
                          SH110X_WHITE, SH110X_BLACK);
@@ -82,7 +84,22 @@ void loop() {
   RobotMovement::handle();
 
   const uint32_t nowMs = millis();
-  if (nowMs - lastExpressionChangeMs >= EXPRESSION_INTERVAL_MS) {
+  uint8_t requestedExpressionIndex = expressionIndex;
+  bool requestedAutomaticMode = automaticExpressionCycling;
+  if (RobotControl::takeExpressionRequest(requestedExpressionIndex,
+                                          requestedAutomaticMode)) {
+    expressionIndex = requestedExpressionIndex;
+    automaticExpressionCycling = requestedAutomaticMode;
+    lastExpressionChangeMs = nowMs;
+    if (!automaticExpressionCycling) {
+      const RobotExpressions::Expression expression =
+          static_cast<RobotExpressions::Expression>(expressionIndex);
+      RobotExpressions::draw(display, expression, SH110X_WHITE, SH110X_BLACK);
+    }
+  }
+
+  if (automaticExpressionCycling &&
+      nowMs - lastExpressionChangeMs >= EXPRESSION_INTERVAL_MS) {
     lastExpressionChangeMs = nowMs;
     expressionIndex = (expressionIndex + 1) %
         static_cast<uint8_t>(RobotExpressions::Expression::COUNT);

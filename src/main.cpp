@@ -32,6 +32,7 @@ Adafruit_SH1106G display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
 uint32_t lastExpressionChangeMs = 0;
 uint8_t expressionIndex = 0;
 bool automaticExpressionCycling = true;
+bool otaReady = false;
 
 void setup() {
   Serial.begin(115200);
@@ -48,30 +49,15 @@ void setup() {
     return;
   }
 
-  WiFi.mode(WIFI_STA);
-#if WIFI_CREDENTIALS_AVAILABLE
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  Serial.print(F("Dang ket noi Wi-Fi"));
-  const uint32_t wifiStartMs = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - wifiStartMs < 20000) {
-    OTAManager::handle();
-    delay(100);
-    Serial.print('.');
-  }
-
-  if (WiFi.status() == WL_CONNECTED) {
-    Serial.printf("\nWi-Fi da ket noi. IP: %s\n",
-                  WiFi.localIP().toString().c_str());
-    OTAManager::begin(OTA_HOSTNAME);
-  } else {
-    Serial.println(F("\nKhong ket noi duoc Wi-Fi; tiep tuc offline."));
-  }
-#else
-  Serial.println(F("Chua co include/credentials.h; OTA chua duoc bat."));
-#endif
-
   RobotControl::begin(
       static_cast<uint8_t>(RobotExpressions::Expression::COUNT));
+#if WIFI_CREDENTIALS_AVAILABLE
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  Serial.println(F("Dang ket noi Wi-Fi router; AP dieu khien van san sang."));
+#else
+  Serial.println(F("Chua co include/credentials.h; chi dung AP truc tiep, OTA chua bat."));
+#endif
+
   lastExpressionChangeMs = millis();
   RobotExpressions::draw(display, RobotExpressions::Expression::ANGRY_CENSOR,
                          SH110X_WHITE, SH110X_BLACK);
@@ -84,6 +70,13 @@ void loop() {
   RobotMovement::handle();
 
   const uint32_t nowMs = millis();
+  if (!otaReady && WiFi.status() == WL_CONNECTED) {
+    Serial.printf("Wi-Fi router da ket noi. IP: %s\n",
+                  WiFi.localIP().toString().c_str());
+    OTAManager::begin(OTA_HOSTNAME);
+    otaReady = true;
+  }
+
   uint8_t requestedExpressionIndex = expressionIndex;
   bool requestedAutomaticMode = automaticExpressionCycling;
   if (RobotControl::takeExpressionRequest(requestedExpressionIndex,

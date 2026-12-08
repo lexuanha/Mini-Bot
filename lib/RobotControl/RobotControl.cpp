@@ -9,6 +9,8 @@
 namespace {
 
 constexpr int16_t SERIAL_MOTOR_SPEED = 160;
+constexpr char CONTROL_AP_SSID[] = "Mini-Bot";
+constexpr char CONTROL_AP_PASSWORD[] = "minibot@";
 
 WebServer controlServer(80);
 bool webControlReady = false;
@@ -330,8 +332,8 @@ void beginWebControl() {
   });
   controlServer.begin();
   webControlReady = true;
-  Serial.printf("Web dieu khien san sang: http://%s/\n",
-                WiFi.localIP().toString().c_str());
+  Serial.printf("Web dieu khien AP san sang: http://%s/\n",
+                WiFi.softAPIP().toString().c_str());
 }
 
 void handleSerialCommand(char command) {
@@ -383,10 +385,15 @@ namespace RobotControl {
 
 void begin(uint8_t availableExpressions) {
   expressionCount = availableExpressions;
-  if (WiFi.status() == WL_CONNECTED) {
+  WiFi.mode(WIFI_AP_STA);
+
+  if (WiFi.softAP(CONTROL_AP_SSID, CONTROL_AP_PASSWORD)) {
+    Serial.printf("Wi-Fi truc tiep: SSID %s, mat khau %s, IP %s\n",
+                  CONTROL_AP_SSID, CONTROL_AP_PASSWORD,
+                  WiFi.softAPIP().toString().c_str());
     beginWebControl();
   } else {
-    Serial.println(F("Web dieu khien chua bat: Wi-Fi chua ket noi."));
+    Serial.println(F("Loi: khong khoi tao duoc Wi-Fi AP dieu khien."));
   }
   Serial.println(F("Serial Monitor: W tien, S lui, A trai, D phai, X dung."));
 }

@@ -1,0 +1,325 @@
+#include "RobotControl.h"
+
+#include <Arduino.h>
+#include <WebServer.h>
+#include <WiFi.h>
+
+#include "RobotMovement.h"
+
+namespace {
+
+constexpr int16_t SERIAL_MOTOR_SPEED = 160;
+
+WebServer controlServer(80);
+bool webControlReady = false;
+
+const char CONTROL_PAGE[] PROGMEM = R"HTML(<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#e8eee8">
+  <title>Mini Bot | Điều khiển</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #e8eee8;
+      --ink: #172724;
+      --muted: #64736d;
+      --line: #c4d0c8;
+      --green: #136c58;
+      --green-dark: #0b493d;
+      --orange: #e66c3b;
+      --white: #f9fbf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      min-height: 100vh;
+      margin: 0;
+      color: var(--ink);
+      background-color: var(--paper);
+      background-image: linear-gradient(rgba(23,39,36,.035) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(23,39,36,.035) 1px, transparent 1px);
+      background-size: 24px 24px;
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+    }
+    main {
+      width: min(100% - 28px, 480px);
+      margin: 0 auto;
+      padding: max(24px, env(safe-area-inset-top)) 0 max(24px, env(safe-area-inset-bottom));
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 2px 22px;
+      border-bottom: 1px solid var(--line);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .mark {
+      display: grid;
+      width: 42px;
+      aspect-ratio: 1;
+      place-items: center;
+      color: var(--white);
+      background: var(--green-dark);
+      border-radius: 12px 12px 12px 4px;
+      font-size: 20px;
+      font-weight: 800;
+    }
+    .eyebrow { color: var(--muted); font-size: 11px; font-weight: 800; }
+    h1 { margin: 2px 0 0; font-size: 21px; line-height: 1.1; }
+    .status { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
+    .lamp { width: 9px; height: 9px; border-radius: 50%; background: #8c9a92; }
+    .lamp.live { background: #28a879; box-shadow: 0 0 0 4px rgba(40,168,121,.14); }
+    .section-head { display: flex; align-items: baseline; justify-content: space-between; margin: 22px 2px 12px; }
+    h2 { margin: 0; font-size: 14px; }
+    #direction { color: var(--muted); font-size: 12px; }
+    .pad {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      padding: 12px;
+      background: rgba(249,251,248,.72);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: 0 12px 28px rgba(23,39,36,.07);
+      touch-action: none;
+      user-select: none;
+    }
+    button { font: inherit; -webkit-tap-highlight-color: transparent; }
+    .move, .stop {
+      display: grid;
+      min-width: 0;
+      aspect-ratio: 1.12;
+      place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      cursor: pointer;
+      touch-action: none;
+      user-select: none;
+      transition: transform 90ms ease, background 90ms ease, color 90ms ease;
+    }
+    .move { color: var(--green-dark); background: var(--white); font-size: 30px; }
+    .move:active, .move.active { color: white; background: var(--green); transform: scale(.96); }
+    .stop { color: white; background: var(--orange); border-color: var(--orange); font-size: 24px; font-weight: 800; }
+    .stop:active { background: #bf4822; transform: scale(.96); }
+    .speed-row { display: flex; align-items: center; justify-content: space-between; margin: 24px 2px 8px; }
+    .speed-row label { font-size: 14px; font-weight: 700; }
+    #speed-value { color: var(--green-dark); font-variant-numeric: tabular-nums; font-weight: 800; }
+    input[type="range"] { width: 100%; margin: 8px 0 0; accent-color: var(--green); }
+    .scale { display: flex; justify-content: space-between; margin-top: 7px; color: var(--muted); font-size: 11px; }
+    footer { display: flex; justify-content: space-between; margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+    @media (max-width: 360px) {
+      main { width: min(100% - 20px, 480px); }
+      .pad { gap: 7px; padding: 9px; }
+      .move, .stop { border-radius: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand">
+        <div class="mark" aria-hidden="true">M</div>
+        <div><div class="eyebrow">MINI BOT / DRIVE</div><h1>Điều khiển</h1></div>
+      </div>
+      <div class="status"><span class="lamp live" id="lamp"></span><span id="status">Sẵn sàng</span></div>
+    </header>
+    <div class="section-head"><h2>Hướng di chuyển</h2><span id="direction">Dừng</span></div>
+    <section class="pad" aria-label="Bàn phím điều hướng">
+      <button class="move" data-x="-1" data-y="1" aria-label="Tiến và rẽ trái">↖</button>
+      <button class="move" data-x="0" data-y="1" aria-label="Tiến">↑</button>
+      <button class="move" data-x="1" data-y="1" aria-label="Tiến và rẽ phải">↗</button>
+      <button class="move" data-x="-1" data-y="0" aria-label="Quay trái">←</button>
+      <button class="stop" id="stop" aria-label="Dừng khẩn cấp">■</button>
+      <button class="move" data-x="1" data-y="0" aria-label="Quay phải">→</button>
+      <button class="move" data-x="-1" data-y="-1" aria-label="Lùi và rẽ trái">↙</button>
+      <button class="move" data-x="0" data-y="-1" aria-label="Lùi">↓</button>
+      <button class="move" data-x="1" data-y="-1" aria-label="Lùi và rẽ phải">↘</button>
+    </section>
+    <div class="speed-row"><label for="speed">Tốc độ</label><span id="speed-value">160</span></div>
+    <input id="speed" type="range" min="40" max="255" value="160" aria-label="Tốc độ motor">
+    <div class="scale"><span>Chậm</span><span>Nhanh</span></div>
+    <footer><span>MINI BOT</span><span>ESP32 · MX1508</span></footer>
+  </main>
+  <script>
+    const buttons = document.querySelectorAll(".move");
+    const speedSlider = document.querySelector("#speed");
+    const speedValue = document.querySelector("#speed-value");
+    const directionLabel = document.querySelector("#direction");
+    const statusLabel = document.querySelector("#status");
+    const lamp = document.querySelector("#lamp");
+    let activeButton = null;
+    let heartbeat = null;
+    let requestQueue = Promise.resolve();
+
+    function request(path) {
+      requestQueue = requestQueue.then(() => fetch(path, { cache: "no-store" }))
+        .then(response => {
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          lamp.classList.add("live");
+          statusLabel.textContent = "Sẵn sàng";
+        })
+        .catch(() => {
+          lamp.classList.remove("live");
+          statusLabel.textContent = "Mất kết nối";
+        });
+    }
+
+    function updateDrive(button) {
+      const x = Number(button.dataset.x);
+      const y = Number(button.dataset.y);
+      const turn = y === 0 ? x : x * 0.45;
+      let left = y + turn;
+      let right = y - turn;
+      const scale = Number(speedSlider.value) / Math.max(1, Math.abs(left), Math.abs(right));
+      left = Math.round(left * scale);
+      right = Math.round(right * scale);
+      const label = button.getAttribute("aria-label");
+      directionLabel.textContent = label;
+      request(`/api/drive?left=${left}&right=${right}`);
+    }
+
+    function stopDrive() {
+      if (heartbeat !== null) clearInterval(heartbeat);
+      heartbeat = null;
+      if (activeButton) activeButton.classList.remove("active");
+      activeButton = null;
+      directionLabel.textContent = "Dừng";
+      request("/api/stop");
+    }
+
+    buttons.forEach(button => {
+      button.addEventListener("pointerdown", event => {
+        event.preventDefault();
+        if (activeButton && activeButton !== button) activeButton.classList.remove("active");
+        if (heartbeat !== null) clearInterval(heartbeat);
+        activeButton = button;
+        button.classList.add("active");
+        button.setPointerCapture(event.pointerId);
+        updateDrive(button);
+        heartbeat = setInterval(() => updateDrive(button), 200);
+      });
+      button.addEventListener("pointerup", stopDrive);
+      button.addEventListener("pointercancel", stopDrive);
+      button.addEventListener("lostpointercapture", stopDrive);
+    });
+
+    document.querySelector("#stop").addEventListener("pointerdown", event => {
+      event.preventDefault();
+      stopDrive();
+    });
+    speedSlider.addEventListener("input", () => {
+      speedValue.textContent = speedSlider.value;
+      if (activeButton) updateDrive(activeButton);
+    });
+    window.addEventListener("blur", stopDrive);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) stopDrive();
+    });
+  </script>
+</body>
+</html>)HTML";
+
+void beginWebControl() {
+  controlServer.on("/", HTTP_GET, []() {
+    controlServer.send_P(200, "text/html; charset=utf-8", CONTROL_PAGE);
+  });
+  controlServer.on("/api/drive", HTTP_GET, []() {
+    if (!RobotMovement::isReady()) {
+      controlServer.send(503, "text/plain", "Motor control unavailable");
+      return;
+    }
+    if (!controlServer.hasArg("left") || !controlServer.hasArg("right")) {
+      controlServer.send(400, "text/plain", "Missing wheel speeds");
+      return;
+    }
+
+    const long leftSpeed = controlServer.arg("left").toInt();
+    const long rightSpeed = controlServer.arg("right").toInt();
+    if (leftSpeed < -255 || leftSpeed > 255 ||
+        rightSpeed < -255 || rightSpeed > 255) {
+      controlServer.send(400, "text/plain", "Wheel speed out of range");
+      return;
+    }
+
+    RobotMovement::drive(static_cast<int16_t>(leftSpeed),
+                         static_cast<int16_t>(rightSpeed));
+    controlServer.send(204, "text/plain", "");
+  });
+  controlServer.on("/api/stop", HTTP_GET, []() {
+    RobotMovement::stop();
+    controlServer.send(204, "text/plain", "");
+  });
+  controlServer.onNotFound([]() {
+    controlServer.send(404, "text/plain", "Not found");
+  });
+  controlServer.begin();
+  webControlReady = true;
+  Serial.printf("Web dieu khien san sang: http://%s/\n",
+                WiFi.localIP().toString().c_str());
+}
+
+void handleSerialCommand(char command) {
+  if (!RobotMovement::isReady()) {
+    Serial.println(F("Dieu khien motor khong san sang."));
+    return;
+  }
+
+  if (command >= 'a' && command <= 'z') command -= ('a' - 'A');
+
+  switch (command) {
+    case 'W':
+      RobotMovement::drive(SERIAL_MOTOR_SPEED, SERIAL_MOTOR_SPEED);
+      Serial.println(F("Tien trong toi da 1 giay."));
+      break;
+    case 'S':
+      RobotMovement::drive(-SERIAL_MOTOR_SPEED, -SERIAL_MOTOR_SPEED);
+      Serial.println(F("Lui trong toi da 1 giay."));
+      break;
+    case 'A':
+      RobotMovement::drive(-SERIAL_MOTOR_SPEED, SERIAL_MOTOR_SPEED);
+      Serial.println(F("Quay trai trong toi da 1 giay."));
+      break;
+    case 'D':
+      RobotMovement::drive(SERIAL_MOTOR_SPEED, -SERIAL_MOTOR_SPEED);
+      Serial.println(F("Quay phai trong toi da 1 giay."));
+      break;
+    case 'X':
+      RobotMovement::stop();
+      Serial.println(F("Da dung motor."));
+      break;
+    default:
+      Serial.println(F("Lenh khong hop le. Dung W/S/A/D de di chuyen, X de dung."));
+      break;
+  }
+}
+
+void handleSerial() {
+  while (Serial.available() > 0) {
+    const char input = static_cast<char>(Serial.read());
+    if (input == '\r' || input == '\n' || input == ' ') continue;
+    handleSerialCommand(input);
+  }
+}
+
+}  // namespace
+
+namespace RobotControl {
+
+void begin() {
+  if (WiFi.status() == WL_CONNECTED) {
+    beginWebControl();
+  } else {
+    Serial.println(F("Web dieu khien chua bat: Wi-Fi chua ket noi."));
+  }
+  Serial.println(F("Serial Monitor: W tien, S lui, A trai, D phai, X dung."));
+}
+
+void handle() {
+  if (webControlReady) controlServer.handleClient();
+  handleSerial();
+}
+
+}  // namespace RobotControl

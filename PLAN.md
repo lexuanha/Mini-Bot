@@ -209,10 +209,10 @@ AI Agent phải tuân thủ:
 ## 6. THEO DÕI TIẾN ĐỘ
 
 - [x] Giai đoạn 1: Làm quen OLED.
-- [ ] Giai đoạn 2: Hiển thị thông tin (đang kiểm tra thực tế).
-- [ ] Giai đoạn 3: Hiệu ứng chuyển động.
-- [ ] Giai đoạn 4: Thiết kế mắt robot.
-- [ ] Giai đoạn 5: Biểu cảm cảm xúc.
+- [x] Giai đoạn 2: Hiển thị thông tin (đã triển khai và người dùng xác nhận hiển thị thời gian; mã hiện chuyển sang khuôn mặt cảm xúc).
+- [x] Giai đoạn 3: Hiệu ứng chuyển động (phạm vi prototype: tự đổi biểu cảm không chặn bằng millis(); các animation khác trong danh sách còn mở).
+- [x] Giai đoạn 4: Thiết kế mắt robot (phạm vi prototype: mắt biểu cảm, nháy mắt và lườm trái/phải; chuyển động liên tục/tự nhiên còn mở).
+- [x] Giai đoạn 5: Biểu cảm cảm xúc (người dùng đã xác nhận bộ 16 bitmap hiển thị đẹp trên OLED).
 - [ ] Giai đoạn 6: Hành vi robot.
 - [ ] Giai đoạn 7: Giao diện AI Robot.
 - [ ] Giai đoạn 8: Hoàn thiện dự án.
@@ -224,6 +224,15 @@ AI Agent phải tuân thủ:
 - Đã thêm môi trường `usb` và `ota`, module `OTAManager`, cùng script `build_upload.bat usb COMx` / `build_upload.bat ota <IP>`; IP OTA mặc định hiện tại là `192.168.31.63`.
 - Credentials Wi-Fi cục bộ đã được người dùng cấu hình; nội dung bí mật không lưu trong Git.
 - Người dùng xác nhận nạp OTA thành công và Serial báo Wi-Fi connected, IP `192.168.31.63`, OTA ready. Số lần OTA đã xác minh: chưa ghi nhận đủ hai lần.
+
+### Điều khiển động cơ (đang triển khai)
+
+- Hai motor N20 được điều khiển qua MX1508; chân GPIO4–7 được dành cho PWM: Left dùng GPIO4/5, Right dùng GPIO6/7. OLED vẫn dùng GPIO17/18.
+- Mã di chuyển được đóng gói trong `lib/RobotMovement`; module điều khiển web/Serial nằm trong `lib/RobotControl`. `src/main.cpp` khởi tạo và gọi hai module độc lập.
+- Giao diện web được ESP32 phục vụ trên cổng 80 khi kết nối Wi-Fi ở chế độ STA; mở địa chỉ IP được in trên Serial Monitor từ thiết bị cùng mạng. Các nút hỗ trợ tiến/lùi, quay và rẽ khi đang tiến/lùi; nhấn giữ để chạy, nhả để dừng. Thanh trượt đặt PWM trong khoảng 40–255.
+- Lệnh web được gửi lại mỗi 200 ms khi giữ nút; watchdog trong module di chuyển dừng motor nếu mất lệnh quá 1 giây. Serial Monitor vẫn nhận W/S/A/D/X như chế độ thử nghiệm cũ.
+- Trục ra hộp số vuông góc không đổi logic MX1508; chiều thực tế phụ thuộc cách lắp và dây motor. Có thể đặt `LEFT_MOTOR_REVERSED` hoặc `RIGHT_MOTOR_REVERSED` trong `lib/RobotMovement/RobotMovement.cpp` thành `true` nếu một bên quay ngược.
+- Cần kiểm tra chiều quay thực tế, khả năng cấp dòng và nhiệt độ driver/motor trên phần cứng trước khi đánh dấu hoàn thành.
 
 Sau mỗi giai đoạn, cập nhật:
 - Nội dung đã thực hiện.
@@ -239,16 +248,16 @@ Sau mỗi giai đoạn, cập nhật:
 - Biên dịch thành công và người dùng xác nhận OLED đã hiển thị nội dung.
 - Driver SH1106 được chọn để thử nghiệm; loại chip OLED chưa được xác nhận độc lập bằng thông tin phần cứng.
 
-### Giai đoạn 2 – Tiến độ hiện tại
+### Giai đoạn 2 – Kết quả đã xác nhận
 
-- Đã có màn hình uptime, stopwatch (hiện chạy từ lúc khởi động), countdown 60 giây và trạng thái Wi-Fi; người dùng đã xác nhận OLED khởi tạo và OTA/Wi-Fi hoạt động.
-- Đã bổ sung yêu cầu đồng bộ NTP và hiển thị giờ/ngày theo múi giờ Việt Nam (UTC+7). Cần build/nạp và kiểm tra hiển thị thực tế; chưa đánh dấu hoàn thành.
-- Cần nghiệm thu thực tế đồng hồ/ngày NTP, cách vận hành stopwatch/countdown, trạng thái Wi-Fi, cũng như upload OTA lần thứ hai.
+- Người dùng xác nhận đã hoàn thành các phần hiển thị thời gian. Màn hình thông tin trước đó gồm uptime, stopwatch, countdown, Wi-Fi và giờ/ngày NTP UTC+7.
+- Màn hình thông tin đã được thay bằng prototype khuôn mặt; các dữ liệu thời gian hiện không còn được vẽ trên màn hình chính.
 
-### Prototype khuôn mặt cảm xúc (đang triển khai)
+### Prototype khuôn mặt cảm xúc / thư viện dùng lại
 
-- Theo yêu cầu người dùng, `src/main.cpp` vẽ khuôn mặt bằng mắt và miệng, luân phiên 10 biểu cảm: HAPPY, SURPRISED, WINK, EXCITED, HEART_EYES, SIDE_EYE_LEFT, SIDE_EYE_RIGHT, SLEEPY, CONFUSED và SAD, mỗi 2.5 giây bằng `millis()`.
-- Giữ nguyên Wi-Fi/OTA và chân I2C; chưa đánh dấu hoàn thành Giai đoạn 3, 4 hoặc 5. Cần build và người dùng kiểm tra hình hiển thị thực tế trước khi tinh chỉnh.
+- Thư viện `lib/RobotExpressions` cung cấp `RobotExpressions::draw(display, expression, foreground, background)` để tái sử dụng với màn hình tương thích Adafruit_GFX.
+- Bộ biểu cảm cũ được thay bằng 16 biểu cảm: ANGRY_CENSOR, KISS, RELAXED, HEART_TONGUE, LAUGHING, SAD, HEART_EYES, BANDAGED, DROOLING, WAVING, GRINNING, COOL, SMILING, SURPRISED, TEARFUL_LAUGH và FROWNING. `faces.png` được chia thành lưới 4×4, chuyển từng ô thành bitmap 1-bit 90×64 và hiển thị ở giữa OLED 128×64.
+- Bitmap được tạo lại bằng `python scripts/generate_face_bitmaps.py`; cần có Pillow trong môi trường Python. `main.cpp` luân phiên toàn bộ 16 ảnh mỗi 2 giây bằng `millis()`. Wi-Fi/OTA và I2C GPIO17/18 được giữ nguyên. Người dùng đã xác nhận hiển thị đẹp trên OLED; Giai đoạn 5 hoàn tất.
 
 ## 7. YÊU CẦU ĐỐI VỚI VS CODE AI AGENT
 

@@ -5,6 +5,7 @@
 #include <Adafruit_SH110X.h>
 
 #include "OTAManager.h"
+#include "RobotAudio.h"
 #include "RobotControl.h"
 #include "RobotMovement.h"
 #include <RobotExpressions.h>
@@ -49,6 +50,7 @@ void setup() {
     return;
   }
 
+  RobotAudio::begin();
   RobotControl::begin(
       static_cast<uint8_t>(RobotExpressions::Expression::COUNT));
 #if WIFI_CREDENTIALS_AVAILABLE
@@ -68,6 +70,7 @@ void loop() {
   OTAManager::handle();
   RobotControl::handle();
   RobotMovement::handle();
+  RobotAudio::handle();
 
   const uint32_t nowMs = millis();
   if (!otaReady && WiFi.status() == WL_CONNECTED) {
@@ -88,6 +91,7 @@ void loop() {
       const RobotExpressions::Expression expression =
           static_cast<RobotExpressions::Expression>(expressionIndex);
       RobotExpressions::draw(display, expression, SH110X_WHITE, SH110X_BLACK);
+      RobotAudio::playExpression(expressionIndex);
     }
   }
 

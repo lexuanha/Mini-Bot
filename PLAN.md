@@ -230,9 +230,20 @@ AI Agent phải tuân thủ:
 - Hai motor N20 được điều khiển qua MX1508; chân GPIO4–7 được dành cho PWM: Left dùng GPIO4/5, Right dùng GPIO6/7. OLED vẫn dùng GPIO17/18.
 - Mã di chuyển được đóng gói trong `lib/RobotMovement`; module điều khiển web/Serial nằm trong `lib/RobotControl`. `src/main.cpp` khởi tạo và gọi hai module độc lập.
 - Giao diện web được phục vụ trên cổng 80 qua AP trực tiếp `Mini-Bot` (IP `192.168.4.1`) và đồng thời qua Wi-Fi STA khi router kết nối thành công. Mật khẩu AP cố định là `minibot@`. Các nút hỗ trợ tiến/lùi, quay và rẽ khi đang tiến/lùi; nhấn giữ để chạy, nhả để dừng. Thanh trượt đặt PWM trong khoảng 40–255; ma trận icon 4×4 cho phép chọn mặt cố định hoặc bật lại chế độ tự luân phiên.
-- Lệnh web được gửi lại mỗi 200 ms khi giữ nút; watchdog trong module di chuyển dừng motor nếu mất lệnh quá 1 giây. Serial Monitor vẫn nhận W/S/A/D/X như chế độ thử nghiệm cũ.
+- Lệnh web được gửi lại mỗi 200 ms khi giữ nút; watchdog trong module di chuyển dừng motor nếu mất lệnh quá 1 giây. Serial Monitor nhận W/S/A/D/X để điều khiển motor và T để phát âm báo kiểm tra loa.
 - Trục ra hộp số vuông góc không đổi logic MX1508; chiều thực tế phụ thuộc cách lắp và dây motor. Có thể đặt `LEFT_MOTOR_REVERSED` hoặc `RIGHT_MOTOR_REVERSED` trong `lib/RobotMovement/RobotMovement.cpp` thành `true` nếu một bên quay ngược.
 - Cần kiểm tra chiều quay thực tế, khả năng cấp dòng và nhiệt độ driver/motor trên phần cứng trước khi đánh dấu hoàn thành.
+
+### Âm thanh MAX98357A (đã triển khai và người dùng xác nhận hoạt động)
+
+- ESP32-S3 phát I2S qua GPIO12 (BCLK), GPIO13 (LRCLK/WS), GPIO14 (DIN); không trùng GPIO4–7 của motor hoặc GPIO17/18 của OLED. Kiểm tra board có đưa GPIO12–14 ra chân cắm trước khi đấu.
+- Nối MAX98357A VIN tới nguồn 5 V, GND chung với ESP32, BCLK/LRC/DIN theo các GPIO trên và SD/EN lên VIN. Để GAIN hở ở mức mặc định. Nối loa 4–8 Ω giữa OUT+ và OUT−; đây là ngõ ra cầu, không nối một đầu loa xuống GND. Khuyến nghị nguồn 5 V riêng đủ dòng (ít nhất 1 A).
+- Module `lib/RobotAudio` cung cấp I2S 16-bit stereo, phát âm thanh và điều khiển âm lượng. Serial Monitor: gõ `T` để phát âm báo 500 Hz trong 0,5 giây.
+- Giao diện web có thanh âm lượng 0–100%, mặc định 60%; mức âm lượng áp dụng cho âm báo, câu thoại biểu cảm và MP3. Người dùng đã xác nhận thay đổi âm lượng thành công.
+- 16 câu thoại tiếng Anh gắn với 16 biểu cảm được tạo offline qua Windows SAPI (cần có giọng đọc en-US) bởi `scripts/generate_voice_assets.ps1`; `scripts/embed_voice_assets.py` chuyển PCM thành asset nhúng trong firmware. Câu chỉ phát khi bấm icon; tự luân phiên biểu cảm không phát tiếng.
+- Nút `♫ Until You` phát và nút `■ Dừng nhạc` dừng bài MP3; nhạc được giải mã từng frame bằng Helix MP3 trên task riêng, và dừng ở frame hiện tại để không vô hiệu hóa kênh I2S. `scripts/embed_music_assets.py` nhúng `resource/until-you.mp3` vào firmware tại bước build.
+- File MP3 3.990.957 byte là tài sản người dùng cung cấp, giữ cục bộ và không đưa vào Git. Để build trên máy khác, người dùng cần tự cung cấp file được phép sử dụng ở đúng đường dẫn `resource/until-you.mp3`. Firmware USB/OTA đã build thành công, chiếm khoảng 5,36 MB trong OTA slot 6,4 MB.
+- Người dùng xác nhận âm báo, âm lượng và phát/dừng bài hát đều hoạt động tốt. Không còn lỗi âm thanh đã biết.
 
 Sau mỗi giai đoạn, cập nhật:
 - Nội dung đã thực hiện.

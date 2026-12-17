@@ -4,6 +4,7 @@
 #include <WebServer.h>
 #include <WiFi.h>
 
+#include "RobotAudio.h"
 #include "RobotMovement.h"
 
 namespace {
@@ -113,8 +114,15 @@ const char CONTROL_PAGE[] PROGMEM = R"HTML(<!doctype html>
     .speed-row { display: flex; align-items: center; justify-content: space-between; margin: 24px 2px 8px; }
     .speed-row label { font-size: 14px; font-weight: 700; }
     #speed-value { color: var(--green-dark); font-variant-numeric: tabular-nums; font-weight: 800; }
+    .volume-row { display: flex; align-items: center; justify-content: space-between; margin: 22px 2px 8px; }
+    .volume-row label { font-size: 14px; font-weight: 700; }
+    #volume-value { color: var(--green-dark); font-variant-numeric: tabular-nums; font-weight: 800; }
     input[type="range"] { width: 100%; margin: 8px 0 0; accent-color: var(--green); }
     .scale { display: flex; justify-content: space-between; margin-top: 7px; color: var(--muted); font-size: 11px; }
+    .music-field { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 22px 2px 0; }
+    .music-button { min-height: 44px; color: var(--green-dark); background: var(--white); border: 1px solid var(--line); border-radius: 10px; font-weight: 800; cursor: pointer; }
+    .music-button.primary { color: white; background: var(--green); border-color: var(--green); }
+    .music-button.stop { color: white; background: var(--orange); border-color: var(--orange); }
     .expression-field { margin: 22px 2px 0; }
     .expression-heading { display: flex; align-items: center; justify-content: space-between; }
     .expression-heading > span { font-size: 14px; font-weight: 700; }
@@ -156,6 +164,13 @@ const char CONTROL_PAGE[] PROGMEM = R"HTML(<!doctype html>
     <div class="speed-row"><label for="speed">Tốc độ</label><span id="speed-value">160</span></div>
     <input id="speed" type="range" min="40" max="255" value="160" aria-label="Tốc độ motor">
     <div class="scale"><span>Chậm</span><span>Nhanh</span></div>
+    <div class="volume-row"><label for="volume">Âm lượng</label><span id="volume-value">60%</span></div>
+    <input id="volume" type="range" min="0" max="100" value="60" aria-label="Âm lượng loa">
+    <div class="scale"><span>Tắt</span><span>Lớn</span></div>
+    <div class="music-field" aria-label="Phát nhạc">
+      <button id="music-play" class="music-button primary" type="button">♫ Until You</button>
+      <button id="music-stop" class="music-button stop" type="button">■ Dừng nhạc</button>
+    </div>
     <div class="expression-field">
       <div class="expression-heading">
         <span>Biểu cảm</span>
@@ -186,6 +201,10 @@ const char CONTROL_PAGE[] PROGMEM = R"HTML(<!doctype html>
     const buttons = document.querySelectorAll(".move");
     const speedSlider = document.querySelector("#speed");
     const speedValue = document.querySelector("#speed-value");
+    const volumeSlider = document.querySelector("#volume");
+    const volumeValue = document.querySelector("#volume-value");
+    const musicPlayButton = document.querySelector("#music-play");
+    const musicStopButton = document.querySelector("#music-stop");
     const directionLabel = document.querySelector("#direction");
     const statusLabel = document.querySelector("#status");
     const lamp = document.querySelector("#lamp");
@@ -255,6 +274,18 @@ const char CONTROL_PAGE[] PROGMEM = R"HTML(<!doctype html>
       speedValue.textContent = speedSlider.value;
       if (activeButton) updateDrive(activeButton);
     });
+    volumeSlider.addEventListener("input", () => {
+      volumeValue.textContent = `${volumeSlider.value}%`;
+    });
+    volumeSlider.addEventListener("change", () => {
+      request(`/api/volume?value=${volumeSlider.value}`);
+    });
+    musicPlayButton.addEventListener("click", () => {
+      request("/api/music/play");
+    });
+    musicStopButton.addEventListener("click", () => {
+      request("/api/music/stop");
+    });
     function setExpressionSelection(automatic, expressionIndex) {
       expressionAutoButton.classList.toggle("active", automatic);
       expressionAutoButton.setAttribute("aria-pressed", String(automatic));
@@ -281,6 +312,8 @@ const char CONTROL_PAGE[] PROGMEM = R"HTML(<!doctype html>
       .then(response => response.json())
       .then(state => {
         setExpressionSelection(state.automatic, state.expression);
+        volumeSlider.value = state.volume;
+        volumeValue.textContent = `${state.volume}%`;
       })
       .catch(() => {
         lamp.classList.remove("live");
@@ -299,11 +332,37 @@ void beginWebControl() {
     controlServer.send_P(200, "text/html; charset=utf-8", CONTROL_PAGE);
   });
   controlServer.on("/api/state", HTTP_GET, []() {
-    char state[64];
-    snprintf(state, sizeof(state), "{\"automatic\":%s,\"expression\":%u}",
+    char state[96];
+    snprintf(state, sizeof(state),
+             "{\"automatic\":%s,\"expression\":%u,\"volume\":%u,\"music\":%s}",
              automaticExpressionMode ? "true" : "false",
-             static_cast<unsigned int>(selectedExpression));
+             static_cast<unsigned int>(selectedExpression),
+             static_cast<unsigned int>(RobotAudio::volumePercent()),
+             RobotAudio::isMusicPlaying() ? "true" : "false");
     controlServer.send(200, "application/json", state);
+  });
+  controlServer.on("/api/volume", HTTP_GET, []() {
+    if (!controlServer.hasArg("value")) {
+      controlServer.send(400, "text/plain", "Missing volume value");
+      return;
+    }
+
+    const long requestedVolume = controlServer.arg("value").toInt();
+    if (requestedVolume < 0 || requestedVolume > 100) {
+      controlServer.send(400, "text/plain", "Volume out of range");
+      return;
+    }
+
+    RobotAudio::setVolumePercent(static_cast<uint8_t>(requestedVolume));
+    controlServer.send(204, "text/plain", "");
+  });
+  controlServer.on("/api/music/play", HTTP_GET, []() {
+    RobotAudio::playMusic();
+    controlServer.send(204, "text/plain", "");
+  });
+  controlServer.on("/api/music/stop", HTTP_GET, []() {
+    RobotAudio::stopMusic();
+    controlServer.send(204, "text/plain", "");
   });
   controlServer.on("/api/expression", HTTP_GET, []() {
     if (!controlServer.hasArg("index")) {
@@ -362,12 +421,15 @@ void beginWebControl() {
 }
 
 void handleSerialCommand(char command) {
+  if (command >= 'a' && command <= 'z') command -= ('a' - 'A');
+  if (command == 'T') {
+    RobotAudio::playTestTone();
+    return;
+  }
   if (!RobotMovement::isReady()) {
     Serial.println(F("Dieu khien motor khong san sang."));
     return;
   }
-
-  if (command >= 'a' && command <= 'z') command -= ('a' - 'A');
 
   switch (command) {
     case 'W':
@@ -391,7 +453,7 @@ void handleSerialCommand(char command) {
       Serial.println(F("Da dung motor."));
       break;
     default:
-      Serial.println(F("Lenh khong hop le. Dung W/S/A/D de di chuyen, X de dung."));
+      Serial.println(F("Lenh: W/S/A/D di chuyen, X dung, T test loa."));
       break;
   }
 }
@@ -420,7 +482,7 @@ void begin(uint8_t availableExpressions) {
   } else {
     Serial.println(F("Loi: khong khoi tao duoc Wi-Fi AP dieu khien."));
   }
-  Serial.println(F("Serial Monitor: W tien, S lui, A trai, D phai, X dung."));
+  Serial.println(F("Serial: W/S/A/D di chuyen, X dung, T test loa."));
 }
 
 void handle() {

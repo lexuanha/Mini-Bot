@@ -229,7 +229,7 @@ AI Agent phải tuân thủ:
 
 - Hai motor N20 được điều khiển qua MX1508; chân GPIO4–7 được dành cho PWM: Left dùng GPIO4/5, Right dùng GPIO6/7. OLED vẫn dùng GPIO17/18.
 - Mã di chuyển được đóng gói trong `lib/RobotMovement`; module điều khiển web/Serial nằm trong `lib/RobotControl`. `src/main.cpp` khởi tạo và gọi hai module độc lập.
-- Giao diện web được phục vụ trên cổng 80 qua AP trực tiếp `Mini-Bot` (IP `192.168.4.1`) và đồng thời qua Wi-Fi STA khi router kết nối thành công. Mật khẩu AP cố định là `minibot@`. Các nút hỗ trợ tiến/lùi, quay và rẽ khi đang tiến/lùi; nhấn giữ để chạy, nhả để dừng. Thanh trượt đặt PWM trong khoảng 40–255; danh sách biểu cảm cho phép chọn mặt cố định hoặc bật lại chế độ tự luân phiên.
+- Giao diện web được phục vụ trên cổng 80 qua AP trực tiếp `Mini-Bot` (IP `192.168.4.1`) và đồng thời qua Wi-Fi STA khi router kết nối thành công. Mật khẩu AP cố định là `minibot@`. Các nút hỗ trợ tiến/lùi, quay và rẽ khi đang tiến/lùi; nhấn giữ để chạy, nhả để dừng. Thanh trượt đặt PWM trong khoảng 40–255; ma trận icon 4×4 cho phép chọn mặt cố định hoặc bật lại chế độ tự luân phiên.
 - Lệnh web được gửi lại mỗi 200 ms khi giữ nút; watchdog trong module di chuyển dừng motor nếu mất lệnh quá 1 giây. Serial Monitor vẫn nhận W/S/A/D/X như chế độ thử nghiệm cũ.
 - Trục ra hộp số vuông góc không đổi logic MX1508; chiều thực tế phụ thuộc cách lắp và dây motor. Có thể đặt `LEFT_MOTOR_REVERSED` hoặc `RIGHT_MOTOR_REVERSED` trong `lib/RobotMovement/RobotMovement.cpp` thành `true` nếu một bên quay ngược.
 - Cần kiểm tra chiều quay thực tế, khả năng cấp dòng và nhiệt độ driver/motor trên phần cứng trước khi đánh dấu hoàn thành.

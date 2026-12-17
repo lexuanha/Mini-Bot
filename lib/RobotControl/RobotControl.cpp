@@ -116,13 +116,19 @@ const char CONTROL_PAGE[] PROGMEM = R"HTML(<!doctype html>
     input[type="range"] { width: 100%; margin: 8px 0 0; accent-color: var(--green); }
     .scale { display: flex; justify-content: space-between; margin-top: 7px; color: var(--muted); font-size: 11px; }
     .expression-field { margin: 22px 2px 0; }
-    .expression-field label { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 700; }
-    #expression { width: 100%; min-height: 46px; padding: 0 12px; color: var(--ink); background: var(--white); border: 1px solid var(--line); border-radius: 10px; font: inherit; }
+    .expression-heading { display: flex; align-items: center; justify-content: space-between; }
+    .expression-heading > span { font-size: 14px; font-weight: 700; }
+    #expression-auto { display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 10px; color: var(--green-dark); background: var(--white); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; }
+    #expression-auto.active { color: white; background: var(--green); border-color: var(--green); }
+    .expression-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+    .expression-icon { display: grid; width: 56px; aspect-ratio: 1; justify-self: center; place-items: center; padding: 0; color: var(--ink); background: var(--white); border: 1px solid var(--line); border-radius: 8px; font-size: 27px; cursor: pointer; }
+    .expression-icon[aria-pressed="true"] { background: #d7e9df; border: 2px solid var(--green); }
     footer { display: flex; justify-content: space-between; margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
     @media (max-width: 360px) {
       main { width: min(100% - 20px, 480px); }
       .pad { gap: 7px; padding: 9px; }
       .move, .stop { border-radius: 10px; }
+      .expression-icon { width: 50px; }
     }
   </style>
 </head>
@@ -151,26 +157,28 @@ const char CONTROL_PAGE[] PROGMEM = R"HTML(<!doctype html>
     <input id="speed" type="range" min="40" max="255" value="160" aria-label="Tốc độ motor">
     <div class="scale"><span>Chậm</span><span>Nhanh</span></div>
     <div class="expression-field">
-      <label for="expression">Biểu cảm</label>
-      <select id="expression">
-        <option value="auto">Tự động luân phiên</option>
-        <option value="0">Bực mình</option>
-        <option value="1">Hôn</option>
-        <option value="2">Thư giãn</option>
-        <option value="3">Mắt tim, lè lưỡi</option>
-        <option value="4">Cười lớn</option>
-        <option value="5">Buồn</option>
-        <option value="6">Mắt trái tim</option>
-        <option value="7">Băng bó</option>
-        <option value="8">Chảy dãi</option>
-        <option value="9">Vẫy tay</option>
-        <option value="10">Cười toe</option>
-        <option value="11">Ngầu</option>
-        <option value="12">Mỉm cười</option>
-        <option value="13">Ngạc nhiên</option>
-        <option value="14">Cười ra nước mắt</option>
-        <option value="15">Cau có</option>
-      </select>
+      <div class="expression-heading">
+        <span>Biểu cảm</span>
+        <button id="expression-auto" type="button" aria-pressed="false" title="Bật tự động luân phiên"><span aria-hidden="true">↻</span><span>Tự động</span></button>
+      </div>
+      <div class="expression-grid" role="group" aria-label="Chọn biểu cảm">
+        <button class="expression-icon" type="button" data-index="0" aria-label="Bực mình" title="Bực mình" aria-pressed="false">🤬</button>
+        <button class="expression-icon" type="button" data-index="1" aria-label="Hôn" title="Hôn" aria-pressed="false">😘</button>
+        <button class="expression-icon" type="button" data-index="2" aria-label="Thư giãn" title="Thư giãn" aria-pressed="false">😌</button>
+        <button class="expression-icon" type="button" data-index="3" aria-label="Mắt tim, lè lưỡi" title="Mắt tim, lè lưỡi" aria-pressed="false">😛</button>
+        <button class="expression-icon" type="button" data-index="4" aria-label="Cười lớn" title="Cười lớn" aria-pressed="false">😂</button>
+        <button class="expression-icon" type="button" data-index="5" aria-label="Buồn" title="Buồn" aria-pressed="false">😢</button>
+        <button class="expression-icon" type="button" data-index="6" aria-label="Mắt trái tim" title="Mắt trái tim" aria-pressed="false">😍</button>
+        <button class="expression-icon" type="button" data-index="7" aria-label="Băng bó" title="Băng bó" aria-pressed="false">🤕</button>
+        <button class="expression-icon" type="button" data-index="8" aria-label="Chảy dãi" title="Chảy dãi" aria-pressed="false">🤤</button>
+        <button class="expression-icon" type="button" data-index="9" aria-label="Vẫy tay" title="Vẫy tay" aria-pressed="false">👋</button>
+        <button class="expression-icon" type="button" data-index="10" aria-label="Cười toe" title="Cười toe" aria-pressed="false">😁</button>
+        <button class="expression-icon" type="button" data-index="11" aria-label="Ngầu" title="Ngầu" aria-pressed="false">😎</button>
+        <button class="expression-icon" type="button" data-index="12" aria-label="Mỉm cười" title="Mỉm cười" aria-pressed="false">😊</button>
+        <button class="expression-icon" type="button" data-index="13" aria-label="Ngạc nhiên" title="Ngạc nhiên" aria-pressed="false">😲</button>
+        <button class="expression-icon" type="button" data-index="14" aria-label="Cười ra nước mắt" title="Cười ra nước mắt" aria-pressed="false">🥹</button>
+        <button class="expression-icon" type="button" data-index="15" aria-label="Cau có" title="Cau có" aria-pressed="false">😠</button>
+      </div>
     </div>
     <footer><span>MINI BOT</span><span>ESP32 · MX1508</span></footer>
   </main>
@@ -181,7 +189,8 @@ const char CONTROL_PAGE[] PROGMEM = R"HTML(<!doctype html>
     const directionLabel = document.querySelector("#direction");
     const statusLabel = document.querySelector("#status");
     const lamp = document.querySelector("#lamp");
-    const expressionSelect = document.querySelector("#expression");
+    const expressionButtons = document.querySelectorAll(".expression-icon");
+    const expressionAutoButton = document.querySelector("#expression-auto");
     let activeButton = null;
     let heartbeat = null;
     let requestQueue = Promise.resolve();
@@ -246,16 +255,32 @@ const char CONTROL_PAGE[] PROGMEM = R"HTML(<!doctype html>
       speedValue.textContent = speedSlider.value;
       if (activeButton) updateDrive(activeButton);
     });
-    expressionSelect.addEventListener("change", () => {
-      const path = expressionSelect.value === "auto"
-        ? "/api/expression/auto"
-        : `/api/expression?index=${expressionSelect.value}`;
-      request(path);
+    function setExpressionSelection(automatic, expressionIndex) {
+      expressionAutoButton.classList.toggle("active", automatic);
+      expressionAutoButton.setAttribute("aria-pressed", String(automatic));
+      expressionButtons.forEach(button => {
+        button.setAttribute(
+          "aria-pressed",
+          String(!automatic && Number(button.dataset.index) === expressionIndex)
+        );
+      });
+    }
+
+    expressionAutoButton.addEventListener("click", () => {
+      setExpressionSelection(true, -1);
+      request("/api/expression/auto");
+    });
+    expressionButtons.forEach(button => {
+      button.addEventListener("click", () => {
+        const expressionIndex = Number(button.dataset.index);
+        setExpressionSelection(false, expressionIndex);
+        request(`/api/expression?index=${expressionIndex}`);
+      });
     });
     fetch("/api/state", { cache: "no-store" })
       .then(response => response.json())
       .then(state => {
-        expressionSelect.value = state.automatic ? "auto" : String(state.expression);
+        setExpressionSelection(state.automatic, state.expression);
       })
       .catch(() => {
         lamp.classList.remove("live");
